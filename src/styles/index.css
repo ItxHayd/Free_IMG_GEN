@@ -1,0 +1,6 @@
+/* Img-Gene stylesheet entry. Order matters: framework, tokens, base, brand utilities. */
+
+@import "tailwindcss";
+@import "./theme.css";
+@import "./base.css";
+@import "./components.css";

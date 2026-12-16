@@ -1,0 +1,66 @@
+/* Brand utilities that plain Tailwind classes cannot express. Kept deliberately few. */
+
+/* One light source, anchored to the top edge of the page. */
+@utility stage-light {
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(115% 55% at 50% -8%, rgba(123, 87, 245, 0.26), transparent 62%),
+      radial-gradient(55% 35% at 88% -2%, rgba(78, 168, 255, 0.1), transparent 70%);
+  }
+}
+
+/* 4% noise so large dark fields do not band. Applied to one fixed element per page. */
+@utility grain-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.04;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Body measure held inside the readable band (DESIGN.md: 65–75ch). */
+@utility measure {
+  max-width: 68ch;
+}
+
+/* Horizontal gallery rail: snaps, and hides the scrollbar on purpose. */
+@utility rail {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-block: 0.5rem;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  & > * {
+    scroll-snap-align: center;
+    flex: 0 0 auto;
+  }
+}
+
+/* Primary CTA fill: vertical gradient so the label clears 4.5:1 end to end. */
+@utility cta-fill {
+  background-image: linear-gradient(to bottom, var(--color-iris-500), var(--color-iris-600));
+}
+
+/* The one card recipe: surface, hairline, card radius. Never sets a theme. */
+@utility panel {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}

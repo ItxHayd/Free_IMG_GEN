@@ -10,13 +10,16 @@ const UserSchema = new mongoose.Schema({
         type:String,
         required:true,
     },
+    // Optional: Google accounts have no password, so the field stays open.
     Password:{
         type:String,
-        required:true,
+    },
+    // Google's stable user id (the "sub" claim) for credential-matched logins.
+    googleId:{
+        type:String,
+        index:true,
     }
     
-
-
 },{timestamps:true});
 
 const User = mongoose.model("User",UserSchema);

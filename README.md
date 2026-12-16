@@ -1,190 +1,138 @@
-# 🧠 AI Image Generator (MERN + Cloudflare AI Workers)
+# Img-Gene
 
-A full-stack AI Image Generation web application built using **MERN stack**, **Cloudflare AI Workers**, **Google OAuth authentication**, and **Upstash rate limiting**.
+Type a prompt, get an image. Img-Gene is a full-stack AI image studio: a dark React UI where you sign in, describe what you want, and download a 1024 × 1024 generation in seconds.
 
-Users can securely log in, generate AI images from prompts, and enjoy protected, rate-limited API access.
+Generation runs FLUX.1 \[schnell\] on Cloudflare Workers AI through a small Worker that the Express backend proxies — so the Worker's bearer token never ships to the browser. Accounts live in MongoDB, and every meter is an Upstash sliding window.
 
----
+## Quick start
 
-## 🚀 Features
-
-- 🎨 AI image generation using Cloudflare Workers AI  
-- 🔐 Google OAuth authentication (`@react-oauth/google`)  
-- 🧑‍💻 JWT-based secure backend auth  
-- 🗄️ MongoDB database for user management  
-- ⚡ Rate limiting with Upstash Redis  
-- 🎯 Protected routes (frontend + backend)  
-- 🎨 Modern responsive UI with Tailwind CSS  
-- 🔄 Axios-based API communication  
-- 🧾 Toast notifications (react-hot-toast)
-
----
-
-## 🏗️ Tech Stack
-
-### Frontend
-- React 19
-- React Router DOM
-- Tailwind CSS
-- Vite
-- Axios
-- React Hot Toast
-- Google OAuth
-- JWT Decode
-
-### Backend
-- Node.js
-- Express.js
-- MongoDB + Mongoose
-- JWT Authentication
-- bcryptjs
-- CORS
-- dotenv
-- @upstash/redis
-- @upstash/ratelimit
-
-### Cloud & AI
-- Cloudflare Workers AI (image generation)
-- Upstash Redis (rate limiting)
-
----
-
-## ⚙️ Environment Variables
-
-Create a `.env` file in your backend root:
-
-```
-MONGO_URI=your_mongodb_connection_string
-PORT=5001
-
-JWT_SECRET=your_jwt_secret
-
-UPSTASH_REDIS_REST_URL=your_upstash_url
-UPSTASH_REDIS_REST_TOKEN=your_upstash_token
-
-VITE_GOOGLE_CLIENT_ID=your_google_oauth_client_id
-
-CLOUDFLARE_AI_TOKEN=your_cloudflare_token
+```bash
+git clone https://github.com/ItxHayd/ai-img-gen.git
+cd ai-img-gen
+npm install
 ```
 
----
+One `package.json` at the root serves both halves. Fill in `.env` (see [Environment variables](#environment-variables)), then:
 
-## 🔐 Authentication Flow
+```bash
+npm run dev2    # backend on http://localhost:5001/api (nodemon)
+npm run dev     # frontend via Vite, API base defaults to http://localhost:5001/api
+```
 
-1. User logs in using Google OAuth  
-2. Frontend receives Google credential  
-3. Backend verifies user and creates JWT  
-4. JWT stored on client side  
-5. Protected routes validate JWT  
+Production build:
 
----
+```bash
+npm run build   # tsc -b + vite build → dist/
+npm start       # node ./backend/server.js
+```
 
-## 🎨 AI Image Generation Flow
+Before anything else, sanity-check the Mongo connection (and optionally seed a dummy account):
 
-1. User enters prompt  
-2. Frontend sends request to backend  
-3. Backend checks:
-   - JWT authentication  
-   - Rate limiting (Upstash)  
-4. Cloudflare AI generates image  
-5. Image is returned to frontend  
+```bash
+node backend/scripts/db-check.mjs
+```
 
----
+## Environment variables
 
-## 🚦 Rate Limiting
+A single `.env` at the repo root feeds both Vite and the backend.
 
-- Powered by Upstash Redis  
-- Limit: **5 requests per 60 seconds per user/IP**  
-- Prevents abuse and ensures fair usage  
+| Key | Read by | Purpose |
+| --- | --- | --- |
+| `MONGO_URI` | backend | MongoDB connection string |
+| `PORT` | backend | API port, defaults to `5001` |
+| `JWT_SECRET` | backend | Signs session tokens — keep it long and random |
+| `UPSTASH_REDIS_REST_URL` | backend | Upstash store for rate limiting |
+| `UPSTASH_REDIS_REST_TOKEN` | backend | Upstash token |
+| `VITE_CLINET_ID` | both | Google OAuth client id (legacy spelling, what ships in `.env`) |
+| `GOOGLE_CLIENT_ID` | backend | Optional override for the Google client id |
+| `VITE_CLIENT_ID` | frontend | Optional override for the Google client id |
+| `VITE_API_URL` | frontend | Optional; defaults to `http://localhost:5001/api` |
+| `WORKER_URL` | backend | Cloudflare Worker endpoint |
+| `CLOUDFLARE_AI_TOKEN` | backend | Worker bearer token; stays server-side |
 
----
+The Google client id is read with fallbacks so the legacy key keeps working: the browser checks `VITE_CLIENT_ID` → `VITE_CLINET_ID` (`src/lib/config.ts`), the server checks `GOOGLE_CLIENT_ID` → `VITE_CLINET_ID` (`backend/controllers/googleAuth.js`).
 
-## 📁 Project Structure
+## How it works
+
+**Generation**
+
+```
+browser ──POST /api/generate {prompt}──▶ Express (JWT auth, Upstash meter)
+                                        │
+                                        ▼
+                        Cloudflare Worker (bearer token, Workers AI)
+                                        │
+                                        ▼
+                     FLUX.1 [schnell] ──raw image bytes──▶ browser
+```
+
+- The backend proxies the call and passes image bytes straight through; JSON errors (including upstream 429s) come back with the same status.
+- The frontend accepts any `image/*` response (`src/lib/api.ts`).
+
+**Auth** — email/password or Google. Google's ID token is exchanged at `POST /api/google`, where the server verifies it against Google's `tokeninfo` endpoint, upserts the user, and issues the app's own JWT. The JWT is kept in `localStorage` and sent as `Bearer` on every call.
+
+## API
+
+All routes under `/api` on the backend port.
+
+| Method & path | Auth | Request | Response |
+| --- | --- | --- | --- |
+| `POST /signup` | per-IP limit | `{ "Username", "Email", "Password" }` | `201` + `{ token, user }` |
+| `POST /login` | per-IP limit | `{ "Email", "Password" }` | `200` + `{ token, user }` |
+| `POST /google` | — | `{ "credential" }` (Google ID token) | `200` + `{ token, user }` |
+| `POST /generate` | JWT + per-user limit | `{ "prompt" }` | image bytes, or `429` JSON with `Retry-After` |
+
+Note the PascalCase body fields on signup/login — the controllers destructure `Username`, `Email`, `Password` exactly.
+
+## Rate limits
+
+Powered by Upstash sliding windows (`backend/config/redis.js`):
+
+| Surface | Limit | Window | Keyed by |
+| --- | --- | --- | --- |
+| `POST /api/generate` | 5 | minute | user id |
+| `POST /api/generate` | 30 | day | user id |
+| `POST /api/signup` + `/login` | 5 | 90 s | IP |
+
+Generation limits mirror the free plan published on the pricing page (`FREE_LIMITS` in `src/lib/config.ts`); `429` responses carry a `Retry-After` header the UI counts down. Pro/Premium tiers are advertised as planned headroom — billing is not wired up yet.
+
+## Project structure
 
 ```
 AI_IMG_GEN/
+├── backend/                  # Express (ES modules, no separate package.json)
+│   ├── server.js             # routes + middleware wiring
+│   ├── controllers/          # LogIn, signUp, googleAuth, generateController
+│   ├── Routes/               # route files per endpoint
+│   ├── middleware/           # auth (JWT), rateLimiter (per-user + per-IP)
+│   ├── config/redis.js       # Upstash limiter instances
+│   ├── DataBase/db.js        # Mongoose connection
+│   ├── Model/User.js         # user schema
+│   └── scripts/db-check.mjs  # Mongo connectivity check + dummy-account seeder
 │
-├── backend/
-│   ├── models/
-│   ├── routes/
-│   ├── middleware/
-│   └── server.js
+├── src/                      # React 19 frontend
+│   ├── pages/                # Landing, Generator, History, Pricing, Login, SignUp, NotFound
+│   ├── layouts/              # AppLayout (sidebar + rail), AuthLayout (centered card)
+│   ├── components/           # ImageStage, PromptForm, HistoryList, Nav, primitives…
+│   ├── context/              # Auth, Generation, RateLimit providers
+│   ├── lib/                  # api.ts (axios client), config.ts, lenis.ts
+│   ├── styles/               # Tailwind v4 token layers (theme/base/components)
+│   └── utils/                # ProtectedRoute, cn
 │
-├── frontend/
-│   ├── src/
-│   │   ├── pages/
-│   │   ├── components/
-│   │   ├── context/
-│   │   └── utils/
-│
-├── workers/
-│   └── cloudflare-ai-worker.js
-│
-└── README.md
+├── public/                   # favicon + sample images
+├── PRODUCT.md                # product truth: limits, flows, what we say out loud
+├── DESIGN.md                 # visual system: tokens, banned patterns, component contracts
+└── .env                      # single env file for frontend + backend
 ```
 
----
+## Deploying
 
-## 🧪 Running Locally
+- **Frontend** → Vercel / Netlify (`npm run build`, `dist/` output)
+- **Backend** → Railway / Render (Node, `npm start`)
+- **Database** → MongoDB Atlas
+- **Rate limits** → Upstash Redis
+- **Image model** → Cloudflare Workers AI behind your own Worker (the proxy keeps `CLOUDFLARE_AI_TOKEN` off the client)
 
-### Clone the repo
-```
-git clone https://github.com/ItxHayd/ai-img-gen.git
-cd ai-img-gen
-```
+## License
 
-### Install dependencies
-```
-npm install
-cd backend && npm install
-cd frontend && npm install
-```
-
-### Run backend
-```
-npm run dev2
-```
-
-### Run frontend
-```
-npm run dev
-```
-
----
-
-## 🌐 Deployment
-
-- Frontend → Vercel / Netlify  
-- Backend → Railway / Render / Cloudflare Workers  
-- Database → MongoDB Atlas  
-- Rate Limit → Upstash Redis  
-- AI → Cloudflare Workers AI  
-
----
-
-## 🧠 Key Learnings
-
-- MERN full-stack architecture  
-- OAuth authentication flow  
-- JWT-based security  
-- Cloudflare Workers AI integration  
-- Redis-based rate limiting  
-- Production-ready backend design  
-
----
-
-## 📸 Screenshots
-
-_Add your screenshots here_
-
----
-
-## 📜 License
-
-MIT License
-
----
-
-## 💡 Author
-
-Built with ❤️ by **Hayd**
+MIT — see [`LISENCE`](./LISENCE) (yes, the filename is misspelled; the contents are standard MIT).
