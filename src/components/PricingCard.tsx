@@ -1,59 +1,105 @@
-interface Feature {
-  text: string;
-  available: boolean;
-}
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { Button } from "./Button";
+import { cn } from "../utils/cn";
 
-interface Props {
-  Price: string;
-  Tag: string;
-  PlanName: string;
-  features: Feature[];          
-  highlight?: boolean;         
-}
+export type Plan = {
+  name: string;
+  price: string;
+  cadence: string;
+  allowance: string;
+  summary: string;
+  features: string[];
+  state: "current" | "planned";
+  featured?: boolean;
+};
 
-const PricingCard = ({ Price, Tag, PlanName, features, highlight }: Props) => {
-  return (
-    <div
-      data-theme="abyss"
-      className={`card w-96 bg-base-100 shadow-sm mx-auto  scale-x-90 scale-y-95 ${
-        highlight ? "border-2 border-yellow-400" : ""
-      }`}
+type Props = { plan: Plan; signedIn: boolean };
+
+const Tick = ({ children }: { children: ReactNode }) => (
+  <li className="flex items-start gap-2.5">
+    <svg
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+      className="mt-1 size-4 shrink-0 stroke-current text-success"
+      fill="none"
+      strokeWidth="2.2"
     >
-      <div className="card-body">
-        {Tag && (
-          <span
-            className={`badge badge-xs ${highlight ?"badge-warning": "badge-info"}`}>
-            {Tag}
-          </span>
-        )}
+      <path d="M4 10.5l4 4 8-9" />
+    </svg>
+    <span className="text-ink-muted">{children}</span>
+  </li>
+);
 
-        <div className="flex justify-between mt-2">
-          <h2 className="text-3xl font-bold">{PlanName}</h2>
-          <span className="text-xl">${Price}/mo</span>
-        </div>
+const PricingCard = ({ plan, signedIn }: Props) => {
+  const isCurrent = plan.state === "current";
 
-        <ul className="mt-6 flex flex-col gap-2 text-sm">
-          {features.map((feature, idx) => (
-            <li
-              key={idx}
-              className={`flex items-center ${!feature.available ? "opacity-50" : ""}`}
+  return (
+    <article
+      className={cn(
+        "panel relative flex flex-col p-6",
+        plan.featured && "border-iris-500/55 shadow-iris",
+      )}
+    >
+      {plan.featured && (
+        <span className="absolute -top-3 left-6 rounded-full border border-iris-500/60 bg-canvas px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-iris-200">
+          Most headroom
+        </span>
+      )}
+
+      <header className="flex items-baseline justify-between gap-3">
+        <h3 className="font-display text-h3 text-ink">{plan.name}</h3>
+        <p className="text-right">
+          <span className="font-display text-2xl font-bold tabular-nums text-ink">{plan.price}</span>
+          <span className="ml-1 text-sm text-ink-muted">{plan.cadence}</span>
+        </p>
+      </header>
+
+      <p className="mt-3 text-ink-muted">{plan.summary}</p>
+
+      <p className="mt-4 inline-flex w-fit items-center gap-2 rounded-full bg-surface-raised px-3 py-1.5 text-sm">
+        <span className="font-semibold tabular-nums text-ink">{plan.allowance}</span>
+        <span className="text-ink-muted">images</span>
+      </p>
+
+      <ul className="mt-5 flex flex-col gap-2.5 border-t border-line pt-5 text-[0.95rem]">
+        {plan.features.map((feature) => (
+          <Tick key={feature}>{feature}</Tick>
+        ))}
+      </ul>
+
+      <div className="mt-6 flex flex-col gap-2">
+        {isCurrent ? (
+          signedIn ? (
+            <Link
+              to="/home"
+              className="inline-flex h-12 items-center justify-center rounded-control cta-fill border border-iris-400/35 font-semibold text-white shadow-iris transition-[filter,transform] duration-200 hover:brightness-110 active:scale-[.97]"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg" className={`size-4 me-2 inline-block ${ feature.available ? "text-success" : "text-base-content/50" }`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
-              </svg>
-              <span className={`${!feature.available ? "line-through" : ""}`}>
-                {feature.text}
-              </span>
-            </li>
-          ))}
-        </ul>
-
-        <div className="mt-6 ">
-          <button className="btn btn-primary btn-block">Subscribe</button>
-        </div>
+              Start generating
+            </Link>
+          ) : (
+            <Link
+              to="/signup"
+              className="inline-flex h-12 items-center justify-center rounded-control cta-fill border border-iris-400/35 font-semibold text-white shadow-iris transition-[filter,transform] duration-200 hover:brightness-110 active:scale-[.97]"
+            >
+              Create a free account
+            </Link>
+          )
+        ) : (
+          <>
+            <Button disabled block>
+              Billing not open yet
+            </Button>
+            <a
+              href="mailto:hello@img-gene.app?subject=Notify%20me%20when%20paid%20plans%20open"
+              className="text-sm text-iris-200 underline decoration-iris-500/50 underline-offset-4 transition-colors hover:text-iris-300 hover:decoration-iris-400"
+            >
+              Tell me when this opens
+            </a>
+          </>
+        )}
       </div>
-    </div>
+    </article>
   );
 };
 

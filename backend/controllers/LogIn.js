@@ -1,11 +1,15 @@
 import User from "../Model/User.js"
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
+import { signUserToken } from "../middleware/auth.js";
 
 
 export async function GetUser (req,res){
     try {
         const { Email, Password } = req.body;
+
+        if (!Email || !Password) {
+            return res.status(400).json({ message: "Email and password are both required." });
+        }
 
         const user = await User.findOne({ Email: Email.trim() });
 
@@ -13,25 +17,20 @@ export async function GetUser (req,res){
             return res.status(404).json({ message: "Email not found. Please signup first." });
         }
 
-        const isMatch = await bcrypt.compare(Password, user.Password);
+        const isMatch = user.Password
+            ? await bcrypt.compare(Password, user.Password)
+            : false;
         if (!isMatch) {
             return res.status(401).json({ message: "Invalid password" });
         }
-        
-
-        const token = jwt.sign(
-            { id: user._id },
-            "secretkey",
-            { expiresIn: "7d" }
-        );
 
         res.json({
             message: "Login successful",
-            token: token
+            token: signUserToken(user),
+            user: { username: user.Username, email: user.Email },
         });
 
-        
     }catch (error) {
-        res.status(500).json({messege:`error creating account ${error}`});
+        res.status(500).json({ message: `Login failed: ${error.message}` });
     }
 }
