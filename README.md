@@ -56,14 +56,9 @@ The Google client id is read with fallbacks so the legacy key keeps working: the
 
 **Generation**
 
-```
-browser ──POST /api/generate {prompt}──▶ Express (JWT auth, Upstash meter)
-                                        │
-                                        ▼
-                        Cloudflare Worker (bearer token, Workers AI)
-                                        │
-                                        ▼
-                     FLUX.1 [schnell] ──raw image bytes──▶ browser
+CLOUDFLARE_AI_TOKEN=your_cloudflare_token
+
+WORKER_URL = your_cloudflare-worker_url
 ```
 
 - The backend proxies the call and passes image bytes straight through; JSON errors (including upstream 429s) come back with the same status.
@@ -124,6 +119,44 @@ AI_IMG_GEN/
 ├── DESIGN.md                 # visual system: tokens, banned patterns, component contracts
 └── .env                      # single env file for frontend + backend
 ```
+npm run dev2
+```
+
+### Run frontend
+```
+npm run dev
+```
+
+---
+
+## 🌐 Deployment
+
+- Frontend → Vercel / Netlify  
+- Backend → Railway / Render / Cloudflare Workers  
+- Database → MongoDB Atlas  
+- Rate Limit → Upstash Redis  
+- AI → Cloudflare Workers AI  
+
+---
+
+## 🧠 Key Learnings
+
+- MERN full-stack architecture  
+- OAuth authentication flow  
+- JWT-based security  
+- Cloudflare Workers AI integration  
+- Redis-based rate limiting  
+- Production-ready backend design  
+
+---
+
+## 📸 Screenshots
+<img width="1351" height="1012" alt="img_gen" src="https://github.com/user-attachments/assets/204d3c5a-2225-4480-b941-1cecdb8a2374" />
+
+
+---
+
+## 📜 License
 
 ## Deploying
 
@@ -135,4 +168,4 @@ AI_IMG_GEN/
 
 ## License
 
-MIT — see [`LISENCE`](./LISENCE) (yes, the filename is misspelled; the contents are standard MIT).
+Built with ❤️ by **Hayd**
